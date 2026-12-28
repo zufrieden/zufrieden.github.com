@@ -37,8 +37,13 @@
             </a>
             <h4>
               {{ if .Description }}
-                {{/* linking descriptions are pre-escaped HTML with tag links */}}
-                {{ .Description | safeHTML }}
+                {{ if .Params.mastodon_id }}
+                  {{/* plain text from Mastodon, possibly a stranger's: must be escaped */}}
+                  {{ .Description | truncate 600 }}
+                {{ else }}
+                  {{/* linking descriptions are pre-escaped HTML with tag links */}}
+                  {{ .Description | safeHTML }}
+                {{ end }}
               {{ end }}
               {{ if .Params.event }}
                 {{ .Params.event }} –

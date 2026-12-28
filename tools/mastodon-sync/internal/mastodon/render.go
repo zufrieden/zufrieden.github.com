@@ -17,17 +17,27 @@ func (p Post) Text() string { return render(p.HTML, modeText) }
 // The text itself is passed through unescaped. People write markdown-ish
 // punctuation in posts on purpose — a leading "> " for a quotation, most
 // commonly — and escaping it would put backslashes on the page instead.
-func (p Post) Markdown() string { return render(p.HTML, modeMarkdown) }
+//
+// A boost is the exception. Its text is a stranger's, and this site renders raw
+// HTML and shortcodes found in a page, so everything in it is escaped: it can
+// only ever come out as the text it was.
+func (p Post) Markdown() string {
+	if p.BoostOf != "" {
+		return render(p.HTML, modeEscaped)
+	}
+	return render(p.HTML, modeMarkdown)
+}
 
 type renderMode int
 
 const (
 	modeText renderMode = iota
 	modeMarkdown
+	modeEscaped // markdown, with the text itself escaped
 )
 
-// render walks the post's HTML once, in either mode. The two modes differ only
-// in how a link and a line break come out, so they share the state machine.
+// render walks the post's HTML once, whatever the mode. The modes differ only in
+// how text, links and line breaks come out, so they share the state machine.
 func render(raw string, mode renderMode) string {
 	var out strings.Builder
 
@@ -48,7 +58,11 @@ func render(raw string, mode renderMode) string {
 	for _, token := range tokenize(raw) {
 		switch {
 		case token.tag == "":
-			write(token.text)
+			if mode == modeEscaped {
+				write(escapeMarkdown(token.text))
+			} else {
+				write(token.text)
+			}
 
 		case token.tag == "a" && !token.closing:
 			inAnchor, anchorHref = true, token.attrs["href"]
@@ -65,7 +79,7 @@ func render(raw string, mode renderMode) string {
 			}
 			out.WriteString(lineBreak(mode))
 
-		case token.tag == "p" && token.closing:
+		case token.closing && isBlock(token.tag):
 			write("\n\n")
 		}
 	}
@@ -77,13 +91,36 @@ func render(raw string, mode renderMode) string {
 	return tidyLines(out.String())
 }
 
+// isBlock reports the elements that end a paragraph. Mastodon itself only writes
+// <p>, but a boosted post can come from other software that has the rest.
+func isBlock(tag string) bool {
+	switch tag {
+	case "p", "li", "ul", "ol", "blockquote", "pre", "h1", "h2", "h3", "h4", "h5", "h6":
+		return true
+	}
+	return false
+}
+
+// escapeMarkdown backslash-escapes everything that could start markdown, HTML
+// or a Hugo shortcode.
+func escapeMarkdown(text string) string {
+	var out strings.Builder
+	for _, r := range text {
+		if strings.ContainsRune("\\`*_[]<>&{}#~|!", r) {
+			out.WriteByte('\\')
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
 // lineBreak is a plain newline in text, and an explicit hard break in markdown.
 // Goldmark is not configured with hardWraps, so a bare newline would collapse
 // into a space and the post's own line breaks would be lost. A trailing
 // backslash is the CommonMark hard break that survives whitespace trimming,
 // which the two-trailing-spaces form does not.
 func lineBreak(mode renderMode) string {
-	if mode == modeMarkdown {
+	if mode != modeText {
 		return "\\\n"
 	}
 	return "\n"
@@ -98,6 +135,13 @@ func formatLink(label, href string, mode renderMode) string {
 			return href
 		}
 		return label
+	case mode == modeEscaped:
+		// The label was escaped along with the rest of the text.
+		if label == "" || !isWebURL(href) {
+			return label
+		}
+		href = strings.NewReplacer("{", "%7B", "}", "%7D", `\`, "%5C", "\n", "", "\r", "").Replace(href)
+		return "[" + label + "](" + markdownDestination(href) + ")"
 	case href == "":
 		return label
 	case label == "":

@@ -30,7 +30,11 @@
                   <p>{{ .Description | truncate 600 }}</p>
                   <small>
                     <a href="{{.Permalink}}">{{.Title}}</a> —
-                    From <a href="{{ .Params.mastodon_url }}" rel="syndication">{{ with .Site.Params.mastodonHandle }}{{ . }}{{ else }}Mastodon{{ end }}</a> —
+                    {{ if .Params.mastodon_boost_of }}
+                      🔁 Reposted from <a href="{{ .Params.mastodon_url }}">{{ .Params.mastodon_boost_of }}</a> —
+                    {{ else }}
+                      From <a href="{{ .Params.mastodon_url }}" rel="syndication">{{ with .Site.Params.mastodonHandle }}{{ . }}{{ else }}Mastodon{{ end }}</a> —
+                    {{ end }}
                     {{ if .Params.showDate }}
                       {{ .Date.Format (.Site.Params.dateForm | default "Mon Jan 02, 2006")}}
                     {{ end }}

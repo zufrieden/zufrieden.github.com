@@ -7,7 +7,8 @@
     <h1>
         {{ .Title }}
     </h1>
-    {{ if .Description }}
+    {{/* A boost's text is quoted in full in the content already. */}}
+    {{ if and .Description (not .Params.mastodon_boost_of) }}
       <h3>
         {{ .Description }}
       </h3>
@@ -25,7 +26,14 @@
       </h2>
       {{ end }}
       {{/* Posted on Mastodon and synced here by tools/mastodon-sync. */}}
-      {{ if .Params.mastodon_url }}
+      {{ if .Params.mastodon_boost_of }}
+      <h2>
+        🔁
+        <a href="{{ .Params.mastodon_url }}">
+          {{ .Params.mastodon_boost_of }}
+        </a>
+      </h2>
+      {{ else if .Params.mastodon_url }}
       <h2>
         🐘
         <a href="{{ .Params.mastodon_url }}" rel="syndication">
