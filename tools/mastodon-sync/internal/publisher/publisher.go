@@ -165,7 +165,8 @@ func downloadMedia(
 	post mastodon.Post,
 	logf func(string, ...any),
 ) (urls []string, cleanup func(), err error) {
-	if len(post.Media) == 0 {
+	// A boost links to its attachments instead; see boostBody.
+	if len(post.Media) == 0 || post.BoostOf != "" {
 		return nil, func() {}, nil
 	}
 

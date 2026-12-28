@@ -5,9 +5,10 @@ Publishes [Mastodon](https://social.coop/@zufrieden) posts to this Hugo site as
 
 Once a day (or on demand) it reads the account's public RSS feed, skips every
 post it has already published, and creates a page for the rest — with a copy of
-any attachments under `static/`.
+any attachments under `static/`. Posts the account **boosted** are published too,
+as quotes credited to their author (see [Boosts](#boosts)).
 
-No credentials: the feed is public.
+No credentials: the feed and the API used for boosts are both public.
 
 ## Mapping
 
@@ -59,6 +60,27 @@ Pages are scaffolded with `hugo new content content/sharing/<file>.md`, so
 `archetypes/sharing.md` stays the source of truth for `showDate`, `draft` and
 anything else you add there. Only the mapped keys are overwritten afterwards.
 
+## Boosts
+
+Mastodon leaves boosts out of the RSS feed, so they are read from the instance's
+public REST API: `/api/v1/accounts/lookup` for the account id, then the latest 40
+statuses, own posts included. `-boosts=false` turns this off.
+
+A boost becomes a page like any other, with these differences:
+
+- `mastodon_boost_of` holds the author's handle, which is what the theme uses to
+  show "🔁 Reposted from …" instead of this account's handle.
+- `date` is when it was boosted; `mastodon_url` is the original post.
+- `mastodon_id` is the id of the *boosted post* on this instance, so undoing a
+  boost and boosting again does not publish it twice.
+- The body is a blockquote. **Attachments are not copied**, only linked to: they
+  are somebody else's work.
+- A post behind a content warning is published as the warning and a link only.
+- The text is fully escaped. This site renders raw HTML and shortcodes in
+  content, and a stranger's post must not be able to use either.
+
+Boosting your own post does nothing, and undoing a boost does not remove its page.
+
 ## How duplicates are avoided
 
 mymind-sync tags the object it has published, so the record lives at the source.
@@ -106,6 +128,7 @@ directory), so running from `tools/mastodon-sync` just works.
 | `-limit`    | `0`                                  | Max posts to consider, newest first (0 = whole feed)  |
 | `-timezone` | `Europe/Zurich`                      | Timezone `pubDate` is read in, for the date and prefix |
 | `-hugo`     | `hugo`                               | Hugo executable used for scaffolding                 |
+| `-boosts`   | `true`                               | Also publish boosted posts                           |
 | `-dry-run`  | `false`                              | Report only; nothing written or downloaded            |
 | `-v`        | `false`                              | Verbose logging                                       |
 
@@ -143,8 +166,7 @@ run** to see what it would publish without writing anything.
   The post is reported as *failed*, which marks the job red so you notice.
 - **Edits are not synced.** Editing a post on Mastodon keeps the same status id,
   so an existing page is left alone. Delete the page if you want it regenerated.
-- **Boosts and replies never appear**, because Mastodon leaves them out of the
-  account feed.
+- **Replies never appear**, because Mastodon leaves them out of the account feed.
 - **Posts are published oldest-first** within a run, so same-day `_2` suffixes
   follow the order the posts were actually made.
 
@@ -156,7 +178,7 @@ tools/
   internal/hugosite/        shared: site discovery, front matter, slugs
   mastodon-sync/
     main.go
-    internal/mastodon/      RSS client, and Mastodon's HTML -> text/markdown
+    internal/mastodon/      RSS and boosts client, and Mastodon's HTML -> text/markdown
     internal/publisher/     post -> page mapping, dedupe, attachments
 ```
 

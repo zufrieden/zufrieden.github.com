@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Post is one status from the account's RSS feed.
+// Post is one status from the account: its own, or somebody else's it boosted.
 //
 // A Mastodon post has no title — the text *is* the content — so there is no
 // Title field to map. Callers derive one.
@@ -26,6 +26,10 @@ type Post struct {
 	HTML string
 	// Media lists the attachments, in the order the feed gives them.
 	Media []Media
+	// BoostOf is the author's full handle, e.g. "@user@example.social", when
+	// this is somebody else's post that the account boosted. Empty for the
+	// account's own posts.
+	BoostOf string
 }
 
 // Media is one attachment on a post.

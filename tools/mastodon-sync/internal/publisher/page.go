@@ -25,6 +25,10 @@ const (
 	// URLKey holds the permalink, so the page can point back at the post.
 	URLKey = "mastodon_url"
 
+	// BoostKey holds the author's handle on a page made from a boost. The theme
+	// uses it to credit them; the account's own posts do not carry it.
+	BoostKey = "mastodon_boost_of"
+
 	// mediaDir is where attachments are saved, keyed by status id. Under
 	// static/, so Hugo serves it from the site root.
 	mediaDir = "static/images/mastodon"
@@ -61,7 +65,7 @@ func (p Page) Filename() string {
 // list template shows per item.
 func build(post mastodon.Post, mediaPaths []string, now time.Time) Page {
 	title := titleFor(post)
-	return Page{
+	page := Page{
 		Title:       title,
 		Date:        pageDate(post, now),
 		Description: singleLine(post.Text()),
@@ -73,6 +77,10 @@ func build(post mastodon.Post, mediaPaths []string, now time.Time) Page {
 			{Key: URLKey, Value: hugosite.YAMLString(post.URL)},
 		},
 	}
+	if post.BoostOf != "" {
+		page.Extra = append(page.Extra, hugosite.Field{Key: BoostKey, Value: hugosite.YAMLString(post.BoostOf)})
+	}
+	return page
 }
 
 // pageDate is when the post went out, in the run's timezone. Mastodon reports
@@ -94,11 +102,15 @@ func pageDate(post mastodon.Post, now time.Time) time.Time {
 // https://…") and the URL is already in the body — in a heading it is noise.
 func titleFor(post mastodon.Post) string {
 	for _, line := range strings.Split(post.Text(), "\n") {
-		if candidate := stripURLs(trimQuoteMarkers(line)); candidate != "" {
+		// "RE: https://…" is how Mastodon writes out the link of a quote post.
+		if candidate := stripURLs(trimQuoteMarkers(line)); candidate != "" && candidate != "RE:" {
 			return truncate(candidate, maxTitleLen)
 		}
 	}
 	// Nothing but attachments, or nothing at all.
+	if post.BoostOf != "" {
+		return mediaTitle(post) + " by " + post.BoostOf
+	}
 	return mediaTitle(post)
 }
 
@@ -162,8 +174,37 @@ func truncate(text string, max int) string {
 	return strings.TrimRight(strings.TrimSpace(cut), ",;:.!?-–—") + "…"
 }
 
+// boostBody quotes somebody else's post. Its attachments are pointed at rather
+// than copied: they are not this site's to host.
+func boostBody(post mastodon.Post) string {
+	var blocks []string
+	if markdown := post.Markdown(); markdown != "" {
+		lines := strings.Split(markdown, "\n")
+		for i, line := range lines {
+			// These only mean something to markdown at the start of a line (a
+			// list, a rule, a heading underline), so they are escaped here.
+			if line != "" && strings.ContainsRune("-+=", rune(line[0])) {
+				line = `\` + line
+			}
+			lines[i] = strings.TrimSpace("> " + line)
+		}
+		blocks = append(blocks, strings.Join(lines, "\n"))
+	}
+	if n := len(post.Media); n > 0 {
+		label := "1 attachment"
+		if n > 1 {
+			label = fmt.Sprintf("%d attachments", n)
+		}
+		blocks = append(blocks, "📎 ["+label+" on the original post](<"+post.URL+">)")
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
 // body is the page's markdown: the post itself, then its attachments.
 func body(post mastodon.Post, title string, mediaPaths []string) string {
+	if post.BoostOf != "" {
+		return boostBody(post)
+	}
 	blocks := make([]string, 0, 2)
 	if markdown := post.Markdown(); markdown != "" {
 		blocks = append(blocks, markdown)

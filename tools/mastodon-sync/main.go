@@ -3,7 +3,8 @@
 //
 // It reads the account's public RSS feed, skips every post whose status id
 // already appears in a page's front matter, and creates a page (plus a copy of
-// any attachments under static/) for the rest:
+// any attachments under static/) for the rest. Boosts, which the feed leaves out,
+// come from the instance's public API and become attributed quotes:
 //
 //	https://social.coop/@zufrieden.rss -> content/sharing/, tagged mastodon_id
 //
@@ -45,6 +46,7 @@ func run() error {
 		limit    = flag.Int("limit", 0, "maximum number of posts to consider, newest first (0 = the whole feed)")
 		timezone = flag.String("timezone", "Europe/Zurich", "timezone the post date is read in, for the page date and filename prefix")
 		hugoBin  = flag.String("hugo", "hugo", "hugo executable used to scaffold pages from the archetype")
+		boosts   = flag.Bool("boosts", true, "also publish the posts this account boosted, as attributed quotes")
 		dryRun   = flag.Bool("dry-run", false, "report what would be published without writing anything")
 		verbose  = flag.Bool("v", false, "verbose logging")
 	)
@@ -60,7 +62,7 @@ func run() error {
 		return err
 	}
 
-	client, err := mastodon.New(*feedURL)
+	client, err := mastodon.New(*feedURL, mastodon.WithBoosts(*boosts))
 	if err != nil {
 		return err
 	}

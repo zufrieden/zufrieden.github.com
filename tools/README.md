@@ -6,7 +6,7 @@ Each runs locally and on a daily GitHub Actions schedule.
 | Tool                                 | Source                       | Lands in                                | Credentials      |
 | ------------------------------------ | ---------------------------- | --------------------------------------- | ---------------- |
 | [`mymind-sync`](mymind-sync/)         | mymind objects tagged in-app | `content/sharing/`, `content/linking/`  | a mymind API key |
-| [`mastodon-sync`](mastodon-sync/)     | the account's RSS feed       | `content/sharing/`                      | none (public)    |
+| [`mastodon-sync`](mastodon-sync/)     | the account's posts and boosts | `content/sharing/`                      | none (public)    |
 
 ## One module, shared parts
 

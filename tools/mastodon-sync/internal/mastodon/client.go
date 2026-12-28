@@ -1,5 +1,6 @@
 // Package mastodon reads an account's public posts from its Mastodon RSS feed,
-// e.g. https://social.coop/@zufrieden.rss.
+// e.g. https://social.coop/@zufrieden.rss, and optionally its boosts from the
+// public REST API (see boosts.go), because the feed leaves those out.
 //
 // The feed needs no credentials, which is the whole reason this tool has no
 // config: everything it reads is already public. The trade-off is that the feed
@@ -32,6 +33,7 @@ const (
 type Client struct {
 	feedURL   string
 	userAgent string
+	boosted   bool
 	http      *http.Client
 }
 
@@ -39,6 +41,9 @@ type Option func(*Client)
 
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
 func WithUserAgent(ua string) Option       { return func(c *Client) { c.userAgent = ua } }
+
+// WithBoosts makes Posts include the posts the account boosted.
+func WithBoosts(on bool) Option { return func(c *Client) { c.boosted = on } }
 
 func New(feedURL string, opts ...Option) (*Client, error) {
 	trimmed := strings.TrimSpace(feedURL)
@@ -70,7 +75,7 @@ func New(feedURL string, opts ...Option) (*Client, error) {
 // FeedURL is the feed being read, for logging.
 func (c *Client) FeedURL() string { return c.feedURL }
 
-// Posts returns the feed's posts, newest first, capped at limit (<= 0 means no
+// Posts returns the feed's posts (and boosts, if enabled), newest first, capped at limit (<= 0 means no
 // cap). Posts the feed describes too poorly to publish — no usable status id —
 // are dropped.
 func (c *Client) Posts(ctx context.Context, limit int) ([]Post, error) {
@@ -82,6 +87,14 @@ func (c *Client) Posts(ctx context.Context, limit int) ([]Post, error) {
 	posts, err := parseFeed(raw)
 	if err != nil {
 		return nil, err
+	}
+	if c.boosted {
+		boosts, err := c.boosts(ctx)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, boosts...)
+		newestFirst(posts)
 	}
 	if limit > 0 && len(posts) > limit {
 		posts = posts[:limit]
